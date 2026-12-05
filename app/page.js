@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import LocationSearch from '@/components/LocationSearch';
 import FlyerGrid from '@/components/FlyerGrid';
 import ProductSearch from '@/components/ProductSearch';
 import ShoppingList from '@/components/ShoppingList';
-import { fetchNearbyFlyers, searchProducts, searchShoppingList } from '@/lib/dataSource';
+import ShoppingPlan from '@/components/ShoppingPlan';
+import { fetchNearbyFlyers, searchProducts, searchShoppingList, planShoppingRoute } from '@/lib/dataSource';
 import { useBackButton } from '@/lib/useBackButton';
-import { MapPin, ShoppingBasket, ArrowLeft, ArrowUpDown, ExternalLink, Navigation, ShoppingCart, Store, Package, List } from 'lucide-react';
+import { MapPin, ShoppingBasket, ArrowLeft, ArrowUpDown, ExternalLink, Navigation, ShoppingCart, Store, Package, List, Route } from 'lucide-react';
 
 export default function Home() {
     const [location, setLocation] = useState(null);
@@ -16,9 +17,15 @@ export default function Home() {
     const [shoppingResults, setShoppingResults] = useState([]);
     const [shoppingSummary, setShoppingSummary] = useState([]);
     const [viewMode, setViewMode] = useState('initial'); // initial, flyers, products, shopping
-    const [shoppingGroupMode, setShoppingGroupMode] = useState('by-shop'); // by-item, by-shop
+    const [shoppingGroupMode, setShoppingGroupMode] = useState('by-shop'); // by-item, by-shop, plan
     const [loading, setLoading] = useState(false);
     const [shoppingLoading, setShoppingLoading] = useState(false);
+    const [shoppingPlan, setShoppingPlan] = useState(null);
+    const [planLoading, setPlanLoading] = useState(false);
+    const [planError, setPlanError] = useState(null);
+    // The shopping results the current plan was made from
+    const [planSource, setPlanSource] = useState(null);
+    const planRequest = useRef(null);
     const [sortMode, setSortMode] = useState('price-asc');
     const [maxDistance, setMaxDistance] = useState(1000);
     const [activeTab, setActiveTab] = useState('flyers'); // flyers, shopping
@@ -69,9 +76,9 @@ export default function Home() {
             });
     }, [searchResults, supermarketDistances, supermarkets]);
 
-    // Enrich shopping results with distance and filter by nearby shops
+    // Enrich shopping results with distance and keep shops within the distance slider
     const enrichedShoppingResults = useMemo(() => {
-        const nearbyShopNames = supermarkets.map(sm => (sm.name || '').toLowerCase().trim()).filter(Boolean);
+        const nearbyShopNames = filteredSupermarkets.map(sm => (sm.name || '').toLowerCase().trim()).filter(Boolean);
         return shoppingResults
             .map(item => {
                 const shopKey = (item.supermarket.name || '').toLowerCase().trim();
@@ -93,7 +100,7 @@ export default function Home() {
                     name.includes(shopKey) || shopKey.includes(name)
                 );
             });
-    }, [shoppingResults, supermarketDistances, supermarkets]);
+    }, [shoppingResults, supermarketDistances, filteredSupermarkets]);
 
     // Group shopping results by item
     const groupedByItem = useMemo(() => {
@@ -242,6 +249,47 @@ export default function Home() {
             setShoppingLoading(false);
         }
     };
+
+    // Ask the server (and its LLM) for the cheapest route through nearby shops
+    const requestPlan = async (source) => {
+        planRequest.current?.abort();
+        const controller = new AbortController();
+        planRequest.current = controller;
+
+        setPlanSource(source);
+        setPlanLoading(true);
+        setPlanError(null);
+        try {
+            const items = shoppingSummary.map(s => s.searchTerm);
+            const offers = source.map(r => ({
+                item: r.searchTerm,
+                shop: r.supermarket.name,
+                distance: r.distance,
+                name: r.product.name,
+                price: r.product.price,
+                description: r.product.description,
+                discount: r.product.discount,
+                image: r.product.image
+            }));
+            const data = await planShoppingRoute(items, offers, controller.signal);
+            if (planRequest.current === controller) setShoppingPlan(data);
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            console.error("Failed to plan shopping route", error);
+            setShoppingPlan(null);
+            setPlanError(error.message);
+        } finally {
+            if (planRequest.current === controller) setPlanLoading(false);
+        }
+    };
+
+    // Plan again whenever the route view is open on results it was not made from,
+    // waiting for the distance slider to settle
+    useEffect(() => {
+        if (shoppingGroupMode !== 'plan' || enrichedShoppingResults.length === 0 || planSource === enrichedShoppingResults) return;
+        const timer = setTimeout(() => requestPlan(enrichedShoppingResults), 400);
+        return () => clearTimeout(timer);
+    }, [shoppingGroupMode, enrichedShoppingResults, planSource]);
 
     const SortButton = ({ mode, label }) => (
         <button
@@ -545,6 +593,16 @@ export default function Home() {
                                                         <List size={14} />
                                                         By Item
                                                     </button>
+                                                    <button
+                                                        onClick={() => setShoppingGroupMode('plan')}
+                                                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${shoppingGroupMode === 'plan'
+                                                            ? 'bg-white text-violet-600 shadow-sm'
+                                                            : 'text-gray-500 hover:text-gray-700'
+                                                            }`}
+                                                    >
+                                                        <Route size={14} />
+                                                        Best Route
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>
@@ -621,6 +679,18 @@ export default function Home() {
                                                     </div>
                                                 ))}
                                             </div>
+                                        )}
+
+                                        {/* BEST ROUTE VIEW */}
+                                        {shoppingGroupMode === 'plan' && (
+                                            <ShoppingPlan
+                                                plan={shoppingPlan}
+                                                loading={planLoading}
+                                                error={planError}
+                                                onRetry={() => requestPlan(enrichedShoppingResults)}
+                                                formatDistance={formatDistance}
+                                                getGoogleMapsUrl={getGoogleMapsUrl}
+                                            />
                                         )}
 
                                         {/* BY ITEM VIEW */}

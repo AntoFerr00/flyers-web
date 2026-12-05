@@ -13,6 +13,7 @@ Runs as a website or as a standalone Android app. Data comes from [PromoQui](htt
 - **Flyer viewer**: open any flyer and scroll through its pages.
 - **Product search**: current offers for a product near you, with price and discount.
 - **Shopping list**: search every item at once and compare shops by estimated total, or compare items one by one.
+- **Best route**: a local LLM checks which offers really are the items on your list, then the app picks the cheapest one for each item and lists the shops to visit from nearest to farthest, with what to buy in each and how much skipping a stop would cost.
 
 ## Screenshots
 
@@ -33,6 +34,26 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+### Local LLM for the best route
+
+The **Best Route** view of the shopping list uses an LLM through an OpenAI-compatible API. By default it expects [Ollama](https://ollama.com) on this machine:
+
+```bash
+ollama pull qwen3:8b
+```
+
+To use another model or server (LM Studio, llama.cpp, a hosted API), set these in `.env.local`:
+
+| Variable | Default | |
+|---|---|---|
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | Base URL of the chat completions API |
+| `LLM_MODEL` | `qwen3:8b` | Model name; `qwen3:30b-instruct` is more accurate but about twice as slow |
+| `LLM_API_KEY` | | Only for hosted APIs |
+| `LLM_REASONING_EFFORT` | `none` | Turns off the slow "thinking" of reasoning models; leave empty for servers that reject the parameter |
+| `LLM_TIMEOUT_MS` | `120000` | Timeout of each request |
+
+Without a reachable model the route is still computed, but from every offer found, so it may include products that only contain an item (e.g. milk chocolate for "latte"). The Android app has no server to run the model, so it always works this way.
 
 ## Android app
 
@@ -64,3 +85,5 @@ This writes a debug APK to `dist/FlyerFinder.apk`. Copy it to the phone and open
 The API routes are named `route.server.js` so that the Android build, a static export, leaves them out (see [`next.config.mjs`](next.config.mjs)).
 
 The code depends on how promoqui.it is built, so it may need updating when the site changes.
+
+`/api/shopping-plan` (`planShoppingRoute` in `lib/dataSource.js`) builds the best route from the offers the shopping list search found. The LLM ([`lib/llm.js`](lib/llm.js)) only judges which offers match each item and writes the short advice; prices, totals and the order of the shops are computed in [`lib/shoppingPlan.js`](lib/shoppingPlan.js). Prices are per pack as printed in the flyers, so different pack sizes are not compared by unit price.
