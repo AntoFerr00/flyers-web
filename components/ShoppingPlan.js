@@ -75,10 +75,13 @@ export default function ShoppingPlan({ plan, loading, error, onRetry, formatDist
                 <div className="flex gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-4">
                     <AlertTriangle size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
                     <div className="text-sm text-amber-800">
-                        <p className="font-semibold">The AI model could not be reached</p>
+                        {/* No model at all means the Android app, which has no server to run one */}
+                        <p className="font-semibold">{llm.model ? 'The AI model could not be reached' : 'Planned without AI'}</p>
                         <p className="mt-0.5">
                             The route uses every offer found, so some may not be the exact product.
-                            Start Ollama with <code className="bg-amber-100 px-1 rounded">{llm.model}</code> or set LLM_BASE_URL and LLM_MODEL.
+                            {llm.model
+                                ? <> Start Ollama with <code className="bg-amber-100 px-1 rounded">{llm.model}</code> or set LLM_BASE_URL and LLM_MODEL.</>
+                                : ' AI matching is available on the website, where the model runs on the server.'}
                         </p>
                         {llm.errors.length > 0 && <p className="mt-1 text-xs text-amber-700 break-words">{llm.errors[0]}</p>}
                     </div>
