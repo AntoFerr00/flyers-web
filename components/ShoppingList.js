@@ -8,6 +8,7 @@ const STORAGE_KEY = 'flyerfinder-shopping-list';
 
 export default function ShoppingList({ onSearchAll, isSearching }) {
     const [items, setItems] = useState([]);
+    const [loaded, setLoaded] = useState(false);
     const [inputValue, setInputValue] = useState('');
     const inputRef = useRef(null);
 
@@ -17,14 +18,19 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
             const stored = localStorage.getItem(STORAGE_KEY);
             if (stored) setItems(JSON.parse(stored));
         } catch (e) { }
+        setLoaded(true);
     }, []);
 
-    // Save to localStorage on change
+    // Save to localStorage on change. Not before the stored list is loaded:
+    // saving the initial empty list would overwrite it, and React's Strict
+    // Mode, which runs mount effects twice in development, would then load
+    // that empty list back.
     useEffect(() => {
+        if (!loaded) return;
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
         } catch (e) { }
-    }, [items]);
+    }, [items, loaded]);
 
     const addItem = () => {
         const trimmed = inputValue.trim();
