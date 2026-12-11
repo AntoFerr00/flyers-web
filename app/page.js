@@ -7,6 +7,7 @@ import ProductSearch from '@/components/ProductSearch';
 import ShoppingList from '@/components/ShoppingList';
 import ShoppingPlan from '@/components/ShoppingPlan';
 import ShopLink from '@/components/ShopLink';
+import OnlinePriceTag from '@/components/OnlinePriceTag';
 import FlyerViewer from '@/components/FlyerViewer';
 import { fetchNearbyFlyers, searchProducts, searchShoppingList, planShoppingRoute, findShopWebsite, openExternal, isNativeApp } from '@/lib/dataSource';
 import { useBackButton } from '@/lib/useBackButton';
@@ -18,6 +19,8 @@ export default function Home() {
     const [searchResults, setSearchResults] = useState([]);
     const [shoppingResults, setShoppingResults] = useState([]);
     const [shoppingSummary, setShoppingSummary] = useState([]);
+    // Chains whose website could not be read in the last search
+    const [unavailableSites, setUnavailableSites] = useState([]);
     const [viewMode, setViewMode] = useState('initial'); // initial, flyers, products, shopping
     const [shoppingGroupMode, setShoppingGroupMode] = useState('by-shop'); // by-item, by-shop, plan
     const [loading, setLoading] = useState(false);
@@ -191,7 +194,7 @@ export default function Home() {
         // Shop headers have no offer of their own: use any offer found there
         const offerFromShop = [...shoppingResults, ...searchResults].find(r => sameShop(r.supermarket.name) && r.flyer && r.flyer.url);
         const flyer = (offerFlyer && offerFlyer.url) ? offerFlyer
-            : (nearby && nearby.flyer) || (offerFromShop && offerFromShop.flyer);
+            : (nearby && nearby.flyer.url && nearby.flyer) || (offerFromShop && offerFromShop.flyer);
         if (flyer && flyer.url) {
             setViewerShop({ name: shopName, flyer });
             setViewerPage(offerFlyer && offerFlyer.url === flyer.url ? offerFlyer.page : null);
@@ -280,13 +283,15 @@ export default function Home() {
         setShoppingLoading(true);
         setViewMode('shopping');
         try {
-            const data = await searchShoppingList(items, location.lat, location.lon);
+            const data = await searchShoppingList(items, location.lat, location.lon, supermarkets.map(sm => sm.name));
             setShoppingResults(data.results || []);
             setShoppingSummary(data.summary || []);
+            setUnavailableSites(data.unavailable || []);
         } catch (error) {
             console.error("Failed to search shopping list", error);
             setShoppingResults([]);
             setShoppingSummary([]);
+            setUnavailableSites([]);
         } finally {
             setShoppingLoading(false);
         }
@@ -311,7 +316,10 @@ export default function Home() {
                 price: r.product.price,
                 description: r.product.description,
                 discount: r.product.discount,
-                image: r.product.image
+                image: r.product.image,
+                source: r.source,
+                url: r.url,
+                unit: r.product.unit
             }));
             const data = await planShoppingRoute(items, offers, controller.signal);
             if (planRequest.current === controller) setShoppingPlan(data);
@@ -649,6 +657,17 @@ export default function Home() {
                                             </div>
                                         </div>
 
+                                        {unavailableSites.length > 0 && (
+                                            <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2 mb-5">
+                                                Online prices from {unavailableSites.join(' and ')} could not be loaded in full, so a lower price may be missing.
+                                            </p>
+                                        )}
+                                        {enrichedShoppingResults.some(r => r.source === 'online') && (
+                                            <p className="text-xs text-gray-500 mb-5">
+                                                Online prices come from the shops&apos; websites and can differ in store. Prices are per pack: check the price per kg or litre when sizes differ.
+                                            </p>
+                                        )}
+
                                         {/* BY SHOP VIEW */}
                                         {shoppingGroupMode === 'by-shop' && (
                                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -701,6 +720,12 @@ export default function Home() {
                                                                     <div className="flex-1 min-w-0">
                                                                         <span className="text-xs font-bold text-violet-500 uppercase tracking-wider">{term}</span>
                                                                         <p className="text-sm text-gray-700 font-medium truncate">{item.product.name}</p>
+                                                                        {item.source === 'online' && (
+                                                                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-400">
+                                                                                <OnlinePriceTag url={item.url} />
+                                                                                <span className="truncate">{item.product.unit}</span>
+                                                                            </p>
+                                                                        )}
                                                                     </div>
                                                                     {item.product.price && (
                                                                         <span className="text-sm font-bold text-gray-800 ml-3 whitespace-nowrap">
@@ -784,6 +809,12 @@ export default function Home() {
                                                                         </div>
                                                                     )}
                                                                     <h3 className="font-semibold text-gray-800 line-clamp-2 text-sm">{item.product.name}</h3>
+                                                                    {item.source === 'online' && (
+                                                                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
+                                                                            <OnlinePriceTag url={item.url} />
+                                                                            {item.product.unit}
+                                                                        </p>
+                                                                    )}
                                                                     {item.product.discount && (
                                                                         <div className="mt-2 inline-block bg-red-100 text-red-600 text-xs font-bold px-2 py-1 rounded">
                                                                             {item.product.discount}
