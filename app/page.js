@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import LocationSearch from '@/components/LocationSearch';
 import FlyerGrid from '@/components/FlyerGrid';
 import ProductSearch from '@/components/ProductSearch';
 import ShoppingList from '@/components/ShoppingList';
 import ShoppingPlan from '@/components/ShoppingPlan';
-import { fetchNearbyFlyers, searchProducts, searchShoppingList, planShoppingRoute } from '@/lib/dataSource';
+import ShopLink from '@/components/ShopLink';
+import FlyerViewer from '@/components/FlyerViewer';
+import { fetchNearbyFlyers, searchProducts, searchShoppingList, planShoppingRoute, findShopWebsite, openExternal, isNativeApp } from '@/lib/dataSource';
 import { useBackButton } from '@/lib/useBackButton';
 import { MapPin, ShoppingBasket, ArrowLeft, ArrowUpDown, ExternalLink, Navigation, ShoppingCart, Store, Package, List, Route } from 'lucide-react';
 
@@ -173,6 +175,46 @@ export default function Home() {
     const getGoogleMapsUrl = (shopName) => {
         if (!location) return '#';
         return `https://www.google.com/maps/search/${encodeURIComponent(shopName)}/@${location.lat},${location.lon},15z`;
+    };
+
+    // A shop's flyer, opened from a shop name outside the flyer grid
+    const [viewerShop, setViewerShop] = useState(null);
+    const [viewerPage, setViewerPage] = useState(null);
+    const closeViewer = useCallback(() => setViewerShop(null), []);
+
+    // Opens the best page about a shop: the flyer an offer came from, else the
+    // shop's nearby flyer, else its website from map data, else Google Maps.
+    const openShop = async (shopName, offerFlyer = null) => {
+        const key = shopName.toLowerCase().trim();
+        const sameShop = name => (name || '').toLowerCase().trim() === key;
+        const nearby = supermarkets.find(sm => sameShop(sm.name));
+        // Shop headers have no offer of their own: use any offer found there
+        const offerFromShop = [...shoppingResults, ...searchResults].find(r => sameShop(r.supermarket.name) && r.flyer && r.flyer.url);
+        const flyer = (offerFlyer && offerFlyer.url) ? offerFlyer
+            : (nearby && nearby.flyer) || (offerFromShop && offerFromShop.flyer);
+        if (flyer && flyer.url) {
+            setViewerShop({ name: shopName, flyer });
+            setViewerPage(offerFlyer && offerFlyer.url === flyer.url ? offerFlyer.page : null);
+            return;
+        }
+        await openShopWebsite(shopName);
+    };
+
+    // Opens a shop's website from map data, else its Google Maps search. Must
+    // run from a click: the tab is opened before the lookup answers.
+    const openShopWebsite = async (shopName) => {
+        // Open the tab now, while the click still allows it; the page is set
+        // once the website lookup answers
+        const reservedTab = isNativeApp() ? null : window.open('about:blank', '_blank');
+        // The shop's site must not be able to reach back into this page
+        if (reservedTab) reservedTab.opener = null;
+        let url = null;
+        try {
+            url = await findShopWebsite(shopName, location.lat, location.lon);
+        } catch (err) {
+            console.error('Shop website lookup failed', err);
+        }
+        await openExternal(url || getGoogleMapsUrl(shopName), reservedTab);
     };
 
     const formatDistance = (dist) => {
@@ -501,16 +543,16 @@ export default function Home() {
                                                     </div>
                                                 )}
                                                 <div className="flex justify-between items-start mb-2">
-                                                    <a
-                                                        href={getGoogleMapsUrl(item.supermarket.name)}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
+                                                    <ShopLink
+                                                        shop={item.supermarket.name}
+                                                        flyer={item.flyer}
+                                                        onOpenShop={openShop}
+                                                        mapsUrl={getGoogleMapsUrl(item.supermarket.name)}
                                                         className="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-800 transition-colors truncate max-w-[65%] cursor-pointer"
-                                                        title={`View ${item.supermarket.name} on Google Maps`}
                                                     >
                                                         <span className="truncate">{item.supermarket.name}</span>
                                                         <ExternalLink size={10} className="flex-shrink-0 opacity-60" />
-                                                    </a>
+                                                    </ShopLink>
                                                     {item.product.price && (
                                                         <span className="text-lg font-bold text-blue-600">€{item.product.price.toFixed(2)}</span>
                                                     )}
@@ -539,7 +581,7 @@ export default function Home() {
                             /* Flyer grid */
                             <div>
                                 <h2 className="text-2xl font-bold text-gray-800 mb-6">Nearby Flyers</h2>
-                                <FlyerGrid supermarkets={filteredSupermarkets} />
+                                <FlyerGrid supermarkets={filteredSupermarkets} onOpenWebsite={openShopWebsite} />
                             </div>
                         ) : activeTab === 'shopping' ? (
                             /* Shopping list results */
@@ -615,10 +657,10 @@ export default function Home() {
                                                         {/* Shop Header */}
                                                         <div className="p-4 bg-gradient-to-r from-violet-50 to-purple-50 border-b border-violet-100">
                                                             <div className="flex items-center justify-between">
-                                                                <a
-                                                                    href={getGoogleMapsUrl(shop.name)}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
+                                                                <ShopLink
+                                                                    shop={shop.name}
+                                                                    onOpenShop={openShop}
+                                                                    mapsUrl={getGoogleMapsUrl(shop.name)}
                                                                     className="flex items-center gap-2 hover:opacity-80 transition-opacity"
                                                                 >
                                                                     <div className="p-1.5 bg-violet-100 rounded-lg">
@@ -636,7 +678,7 @@ export default function Home() {
                                                                             </span>
                                                                         )}
                                                                     </div>
-                                                                </a>
+                                                                </ShopLink>
                                                                 <div className="text-right">
                                                                     <span className="text-xs text-gray-400 font-medium">
                                                                         {shop.itemCount}/{totalShoppingItems} items
@@ -690,6 +732,7 @@ export default function Home() {
                                                 onRetry={() => requestPlan(enrichedShoppingResults)}
                                                 formatDistance={formatDistance}
                                                 getGoogleMapsUrl={getGoogleMapsUrl}
+                                                onOpenShop={openShop}
                                             />
                                         )}
 
@@ -718,15 +761,16 @@ export default function Home() {
                                                                         </div>
                                                                     )}
                                                                     <div className="flex justify-between items-start mb-2">
-                                                                        <a
-                                                                            href={getGoogleMapsUrl(item.supermarket.name)}
-                                                                            target="_blank"
-                                                                            rel="noopener noreferrer"
+                                                                        <ShopLink
+                                                                            shop={item.supermarket.name}
+                                                                            flyer={item.flyer}
+                                                                            onOpenShop={openShop}
+                                                                            mapsUrl={getGoogleMapsUrl(item.supermarket.name)}
                                                                             className="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full bg-violet-50 text-violet-700 hover:bg-violet-100 transition-colors truncate max-w-[65%] cursor-pointer"
                                                                         >
                                                                             <span className="truncate">{item.supermarket.name}</span>
                                                                             <ExternalLink size={10} className="flex-shrink-0 opacity-60" />
-                                                                        </a>
+                                                                        </ShopLink>
                                                                         {item.product.price && (
                                                                             <span className="text-lg font-bold text-violet-600">€{item.product.price.toFixed(2)}</span>
                                                                         )}
@@ -765,6 +809,8 @@ export default function Home() {
                     </>
                 )}
             </div>
+
+            <FlyerViewer shop={viewerShop} page={viewerPage} onClose={closeViewer} onOpenWebsite={openShopWebsite} />
         </main>
     );
 }
