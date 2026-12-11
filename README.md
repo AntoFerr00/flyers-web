@@ -12,7 +12,7 @@ Runs as a website or as a standalone Android app. Data comes from [PromoQui](htt
 - **Nearby flyers**: grocery flyers around that position, filterable by distance (100 m – 5 km).
 - **Flyer viewer**: open any flyer and scroll through its pages.
 - **Product search**: current offers for a product near you, with price and discount.
-- **Shopping list**: search every item at once and compare shops by estimated total, or compare items one by one.
+- **Shopping list**: search every item at once, in the flyers and in the everyday prices some shops publish online, and compare shops by estimated total, or compare items one by one.
 - **Best route**: a local LLM checks which offers really are the items on your list, then the app picks the cheapest one for each item and lists the shops to visit from nearest to farthest, with what to buy in each and how much skipping a stop would cost.
 
 ## Screenshots
@@ -77,6 +77,8 @@ This writes a debug APK to `dist/FlyerFinder.apk`. Copy it to the phone and open
 | `searchProducts`, `searchShoppingList` | Read product offers near a position from PromoQui's offer and search pages |
 | `getFlyerPages` | Resolves a flyer's page images from its publication |
 
+[`lib/catalogs.js`](lib/catalogs.js) adds prices that are not in any flyer, read from the websites of shops nearby: Aldi's whole fixed range, and Conad's "Bassi e Fissi" products. Only chains that show prices to any visitor are read; those that need an account, a store or an address first, or that refuse automated visits, are left out. [`lib/productMatch.js`](lib/productMatch.js) keeps products that merely name an item ("Grissini all'olio" for "olio") from passing as its cheapest match.
+
 [`lib/dataSource.js`](lib/dataSource.js) decides where the interface gets its data:
 
 - **Website**: from the Next.js API routes in [`app/api`](app/api), which run `lib/promoqui.js` on the server. Browsers cannot call PromoQui directly because of cross-origin rules.
@@ -84,6 +86,6 @@ This writes a debug APK to `dist/FlyerFinder.apk`. Copy it to the phone and open
 
 The API routes are named `route.server.js` so that the Android build, a static export, leaves them out (see [`next.config.mjs`](next.config.mjs)).
 
-The code depends on how promoqui.it is built, so it may need updating when the site changes.
+The code depends on how promoqui.it, aldi.it and spesaonline.conad.it are built, so it may need updating when those sites change.
 
 `/api/shopping-plan` (`planShoppingRoute` in `lib/dataSource.js`) builds the best route from the offers the shopping list search found. The LLM ([`lib/llm.js`](lib/llm.js)) only judges which offers match each item and writes the short advice; prices, totals and the order of the shops are computed in [`lib/shoppingPlan.js`](lib/shoppingPlan.js). Prices are per pack as printed in the flyers, so different pack sizes are not compared by unit price.

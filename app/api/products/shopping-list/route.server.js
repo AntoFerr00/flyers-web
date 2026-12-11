@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isValidCoordinate } from '@/lib/coordinates';
-import { newPromoQuiClient, errorResponse } from '@/lib/server';
+import { newPromoQuiClient, catalogs, errorResponse } from '@/lib/server';
+import { shopsWithCatalog } from '@/lib/catalogs';
+import { searchListEverywhere } from '@/lib/shoppingSearch';
 
 export async function GET(request) {
     const { searchParams } = new URL(request.url);
@@ -22,7 +24,15 @@ export async function GET(request) {
     }
 
     try {
-        const results = await newPromoQuiClient().searchShoppingList({ items, lat: lat || undefined, lon: lon || undefined });
+        const results = await searchListEverywhere({
+            promoqui: newPromoQuiClient(),
+            catalogs,
+            items,
+            lat: lat || undefined,
+            lon: lon || undefined,
+            // Nearby shops whose websites to search too, nearest first
+            shops: shopsWithCatalog(searchParams.getAll('shop'))
+        });
         return NextResponse.json(results);
     } catch (err) {
         return errorResponse('Failed to search items', err);

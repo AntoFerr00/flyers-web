@@ -27,7 +27,8 @@ export default function FlyerGrid({ supermarkets, onOpenWebsite }) {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: index * 0.1 }}
                         className="bg-white rounded-2xl shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100 overflow-hidden cursor-pointer group"
-                        onClick={() => setSelectedSupermarket(sm)}
+                        // Some shops have their flyer on another site only
+                        onClick={() => (sm.flyer.url ? setSelectedSupermarket(sm) : onOpenWebsite(sm.name))}
                     >
                         <div
                             className="h-32 flex items-center justify-center relative overflow-hidden"
@@ -55,7 +56,7 @@ export default function FlyerGrid({ supermarkets, onOpenWebsite }) {
                             </div>
 
                             <button className="w-full py-2 bg-gray-50 text-gray-700 font-semibold rounded-lg group-hover:bg-blue-600 group-hover:text-white transition-all">
-                                View Flyer
+                                {sm.flyer.url ? 'View Flyer' : 'Open Website'}
                             </button>
                         </div>
                     </motion.div>

@@ -2,6 +2,7 @@
 
 import { Sparkles, Store, Navigation, ExternalLink, AlertTriangle, RotateCcw, PiggyBank } from 'lucide-react';
 import ShopLink from '@/components/ShopLink';
+import OnlinePriceTag from '@/components/OnlinePriceTag';
 
 const euro = (value) => `€${value.toFixed(2)}`;
 
@@ -135,6 +136,12 @@ export default function ShoppingPlan({ plan, loading, error, onRetry, formatDist
                                     <div className="flex-1 min-w-0">
                                         <span className="text-xs font-bold text-violet-500 uppercase tracking-wider">{pick.item}</span>
                                         <p className="text-sm text-gray-700 font-medium truncate">{pick.name}</p>
+                                        {pick.source === 'online' && (
+                                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-400">
+                                                <OnlinePriceTag url={pick.url} />
+                                                <span className="truncate">{pick.unit}</span>
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="flex items-center gap-2 ml-3">
                                         {pick.discount && (

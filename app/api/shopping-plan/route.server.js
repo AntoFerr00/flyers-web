@@ -7,7 +7,7 @@ const MAX_OFFERS = 3000;
 // Distinct product names per item shown to the LLM, cheapest first
 const MAX_CANDIDATES = 20;
 
-// Body: { items: string[], offers: [{ item, shop, distance, name, price, description, discount, image }] }
+// Body: { items: string[], offers: [{ item, shop, distance, name, price, description, discount, image, source, url, unit }] }
 // with the offers the shopping list search found near the user.
 export async function POST(request) {
     let body;
@@ -85,7 +85,10 @@ function parseOffers(value, items) {
             price: o.price,
             description: text(o.description),
             discount: text(o.discount) || null,
-            image: text(o.image) || null
+            image: text(o.image) || null,
+            source: o.source === 'online' && /^https:\/\//.test(o.url) ? 'online' : 'flyer',
+            url: text(o.url) || null,
+            unit: text(o.unit)
         }));
 }
 
