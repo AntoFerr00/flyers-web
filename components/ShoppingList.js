@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Plus, X, Trash2, Search, ShoppingCart, Sparkles } from 'lucide-react';
+import { Plus, X, Trash2, Search, ShoppingCart, Sparkles, ClipboardList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { parsePastedList, isPastedList } from '@/lib/pastedList';
 
 const STORAGE_KEY = 'flyerfinder-shopping-list';
 
@@ -10,6 +11,8 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
     const [items, setItems] = useState([]);
     const [loaded, setLoaded] = useState(false);
     const [inputValue, setInputValue] = useState('');
+    // What the last pasted list added: { added, checked: [ticked-off items left out] }
+    const [pasteNotice, setPasteNotice] = useState(null);
     const inputRef = useRef(null);
 
     // Load from localStorage on mount
@@ -35,6 +38,7 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
     const addItem = () => {
         const trimmed = inputValue.trim();
         if (!trimmed) return;
+        setPasteNotice(null);
         // Avoid duplicates (case-insensitive)
         if (items.some(i => i.toLowerCase() === trimmed.toLowerCase())) {
             setInputValue('');
@@ -45,12 +49,38 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
         inputRef.current?.focus();
     };
 
+    // Adds several items, leaving out those already on the list; returns how
+    // many were new.
+    const addItems = (newItems) => {
+        const have = new Set(items.map(i => i.toLowerCase()));
+        const fresh = newItems.filter(i => !have.has(i.toLowerCase()));
+        if (fresh.length) setItems(prev => [...prev, ...fresh]);
+        return fresh.length;
+    };
+
+    // A list pasted into the field (e.g. a checklist copied from Google Keep)
+    // becomes one item per line. Ticked-off items are held back, with an
+    // offer to add them too.
+    const handlePaste = (e) => {
+        const text = e.clipboardData.getData('text');
+        if (!isPastedList(text)) return;
+        e.preventDefault();
+        const { todo, done } = parsePastedList(text);
+        setPasteNotice({ added: addItems(todo), checked: done });
+    };
+
+    const addCheckedItems = () => {
+        const added = addItems(pasteNotice.checked);
+        setPasteNotice({ added: pasteNotice.added + added, checked: [] });
+    };
+
     const removeItem = (index) => {
         setItems(prev => prev.filter((_, i) => i !== index));
     };
 
     const clearAll = () => {
         setItems([]);
+        setPasteNotice(null);
     };
 
     const handleKeyDown = (e) => {
@@ -101,7 +131,8 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
                             value={inputValue}
                             onChange={(e) => setInputValue(e.target.value)}
                             onKeyDown={handleKeyDown}
-                            placeholder="Add an item (e.g. Milk, Pasta, Bread...)"
+                            onPaste={handlePaste}
+                            placeholder="Add an item, or paste a list (e.g. from Keep)"
                             className="w-full pl-4 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-200 focus:border-violet-400 transition-all text-sm"
                         />
                     </div>
@@ -114,6 +145,34 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
                         Add
                     </button>
                 </div>
+
+                {pasteNotice && (
+                    <div className="mt-2 flex items-start gap-2 px-3 py-2 bg-violet-50 border border-violet-100 rounded-xl text-xs text-violet-800">
+                        <ClipboardList size={14} className="mt-0.5 flex-shrink-0" />
+                        <div className="flex-1">
+                            <p>
+                                {pasteNotice.added === 0
+                                    ? 'Nothing new to add from the pasted list.'
+                                    : `Added ${pasteNotice.added} ${pasteNotice.added === 1 ? 'item' : 'items'} from the pasted list.`}
+                            </p>
+                            {pasteNotice.checked.length > 0 && (
+                                <p className="mt-0.5 text-violet-600">
+                                    Left out {pasteNotice.checked.length} ticked-off {pasteNotice.checked.length === 1 ? 'item' : 'items'}.{' '}
+                                    <button onClick={addCheckedItems} className="font-semibold underline hover:text-violet-900">
+                                        Add them too
+                                    </button>
+                                </p>
+                            )}
+                        </div>
+                        <button
+                            onClick={() => setPasteNotice(null)}
+                            className="p-0.5 hover:bg-violet-100 rounded-full transition-colors"
+                            aria-label="Dismiss"
+                        >
+                            <X size={12} />
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Item Chips */}
