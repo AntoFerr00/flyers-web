@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Plus, X, Trash2, Search, ShoppingCart, Sparkles, ClipboardList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { parsePastedList, isPastedList } from '@/lib/pastedList';
+import { parsePastedList, isPastedList, isChecklist } from '@/lib/pastedList';
 
 const STORAGE_KEY = 'flyerfinder-shopping-list';
 
@@ -35,8 +35,15 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
         } catch (e) { }
     }, [items, loaded]);
 
-    const addItem = () => {
-        const trimmed = inputValue.trim();
+    // Adds what is in the field: every item when it holds a list, else the
+    // text as one item
+    const addItem = (text = inputValue) => {
+        if (isPastedList(text)) {
+            addList(text);
+            setInputValue('');
+            return;
+        }
+        const trimmed = text.trim();
         if (!trimmed) return;
         setPasteNotice(null);
         // Avoid duplicates (case-insensitive)
@@ -58,15 +65,31 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
         return fresh.length;
     };
 
-    // A list pasted into the field (e.g. a checklist copied from Google Keep)
+    // A list put into the field (e.g. a checklist copied from Google Keep)
     // becomes one item per line. Ticked-off items are held back, with an
     // offer to add them too.
+    const addList = (text) => {
+        const { todo, done } = parsePastedList(text);
+        setPasteNotice({ added: addItems(todo), checked: done });
+    };
+
     const handlePaste = (e) => {
         const text = e.clipboardData.getData('text');
         if (!isPastedList(text)) return;
         e.preventDefault();
-        const { todo, done } = parsePastedList(text);
-        setPasteNotice({ added: addItems(todo), checked: done });
+        addList(text);
+    };
+
+    // Android keyboards often paste without a paste event, typing the text
+    // into the field instead, and send Enter as a line break: so a line break
+    // or a whole checklist arriving in the field adds it right away.
+    const handleChange = (e) => {
+        const text = e.target.value;
+        if (/\r?\n/.test(text) || isChecklist(text)) {
+            addItem(text);
+        } else {
+            setInputValue(text);
+        }
     };
 
     const addCheckedItems = () => {
@@ -125,19 +148,22 @@ export default function ShoppingList({ onSearchAll, isSearching }) {
             <div className="px-5 pb-3">
                 <div className="flex gap-2">
                     <div className="relative flex-1">
-                        <input
+                        {/* A one-row textarea rather than an input: an input
+                            drops the line breaks of a pasted list */}
+                        <textarea
                             ref={inputRef}
-                            type="text"
+                            rows={1}
+                            enterKeyHint="done"
                             value={inputValue}
-                            onChange={(e) => setInputValue(e.target.value)}
+                            onChange={handleChange}
                             onKeyDown={handleKeyDown}
                             onPaste={handlePaste}
                             placeholder="Add an item, or paste a list (e.g. from Keep)"
-                            className="w-full pl-4 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-200 focus:border-violet-400 transition-all text-sm"
+                            className="block w-full resize-none overflow-hidden whitespace-nowrap pl-4 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-200 focus:border-violet-400 transition-all text-sm"
                         />
                     </div>
                     <button
-                        onClick={addItem}
+                        onClick={() => addItem()}
                         disabled={!inputValue.trim()}
                         className="px-4 py-3 bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-xl font-semibold text-sm hover:from-violet-600 hover:to-purple-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 shadow-sm"
                     >
