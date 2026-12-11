@@ -1,10 +1,11 @@
 'use client';
 
 import { Sparkles, Store, Navigation, ExternalLink, AlertTriangle, RotateCcw, PiggyBank } from 'lucide-react';
+import ShopLink from '@/components/ShopLink';
 
 const euro = (value) => `€${value.toFixed(2)}`;
 
-export default function ShoppingPlan({ plan, loading, error, onRetry, formatDistance, getGoogleMapsUrl }) {
+export default function ShoppingPlan({ plan, loading, error, onRetry, formatDistance, getGoogleMapsUrl, onOpenShop }) {
     if (loading) {
         return (
             <div className="flex flex-col items-center justify-center py-20">
@@ -102,10 +103,10 @@ export default function ShoppingPlan({ plan, loading, error, onRetry, formatDist
                 {stops.map((stop, idx) => (
                     <li key={stop.shop} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                         <div className="p-4 bg-gradient-to-r from-violet-50 to-purple-50 border-b border-violet-100 flex items-center justify-between gap-3">
-                            <a
-                                href={getGoogleMapsUrl(stop.shop)}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                            <ShopLink
+                                shop={stop.shop}
+                                onOpenShop={onOpenShop}
+                                mapsUrl={getGoogleMapsUrl(stop.shop)}
                                 className="flex items-center gap-3 hover:opacity-80 transition-opacity min-w-0"
                             >
                                 <span className="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white font-bold text-sm flex items-center justify-center">
@@ -124,7 +125,7 @@ export default function ShoppingPlan({ plan, loading, error, onRetry, formatDist
                                         </span>
                                     )}
                                 </div>
-                            </a>
+                            </ShopLink>
                             <span className="text-lg font-black text-violet-600 whitespace-nowrap">{euro(stop.subtotal)}</span>
                         </div>
 

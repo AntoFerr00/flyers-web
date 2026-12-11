@@ -1,50 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, X, Calendar } from 'lucide-react';
-import clsx from 'clsx';
-import { fetchFlyerPages } from '@/lib/dataSource';
-import { useBackButton } from '@/lib/useBackButton';
+import { useState, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { Calendar } from 'lucide-react';
+import FlyerViewer from '@/components/FlyerViewer';
 
-export default function FlyerGrid({ supermarkets }) {
+export default function FlyerGrid({ supermarkets, onOpenWebsite }) {
     const [selectedSupermarket, setSelectedSupermarket] = useState(null);
-    const [flyerDetails, setFlyerDetails] = useState(null);
-    const [loadingDetails, setLoadingDetails] = useState(false);
-
-    useEffect(() => {
-        if (selectedSupermarket && selectedSupermarket.flyer.url) {
-            setLoadingDetails(true);
-            setFlyerDetails(null);
-
-            fetchFlyerPages(selectedSupermarket.flyer.url)
-                .then(data => {
-                    setFlyerDetails(data);
-                    setLoadingDetails(false);
-                })
-                .catch(err => {
-                    console.error(err);
-                    setLoadingDetails(false);
-                });
-        } else {
-            setFlyerDetails(null);
-            setLoadingDetails(false);
-        }
-    }, [selectedSupermarket]);
-
-    // Close the flyer viewer with the Escape key
-    useEffect(() => {
-        if (!selectedSupermarket) return;
-
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape') setSelectedSupermarket(null);
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [selectedSupermarket]);
-
-    // ...and with Android's back button in the app
-    useBackButton(!!selectedSupermarket, () => setSelectedSupermarket(null));
+    const closeViewer = useCallback(() => setSelectedSupermarket(null), []);
 
     if (!supermarkets || supermarkets.length === 0) {
         return (
@@ -99,65 +62,7 @@ export default function FlyerGrid({ supermarkets }) {
                 ))}
             </div>
 
-            <AnimatePresence>
-                {selectedSupermarket && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-                        onClick={() => setSelectedSupermarket(null)}
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="bg-white w-full max-w-6xl max-h-[90vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="p-6 border-b flex justify-between alignItems-center bg-gray-50">
-                                <div>
-                                    <h2 className="text-2xl font-bold text-gray-900">{selectedSupermarket.name}</h2>
-                                    <p className="text-gray-500 text-sm">Valid until {new Date(selectedSupermarket.flyer.endDate).toLocaleDateString()}</p>
-                                </div>
-                                <button
-                                    onClick={() => setSelectedSupermarket(null)}
-                                    className="p-2 hover:bg-gray-200 rounded-full transition-colors"
-                                >
-                                    <X size={24} />
-                                </button>
-                            </div>
-
-                            <div className="overflow-y-auto p-6 bg-gray-100/50 flex-1">
-                                {loadingDetails ? (
-                                    <div className="flex flex-col items-center justify-center h-64">
-                                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
-                                        <p className="text-gray-500">Loading flyer pages...</p>
-                                    </div>
-                                ) : flyerDetails && flyerDetails.pages ? (
-                                    <div className="flex flex-col gap-4 items-center">
-                                        {flyerDetails.pages.map((page) => (
-                                            <div key={page.id} className="relative w-full max-w-4xl shadow-lg rounded-lg overflow-hidden">
-                                                <img
-                                                    src={page.image}
-                                                    alt={`Page ${page.order + 1}`}
-                                                    className="w-full h-auto"
-                                                    loading="lazy"
-                                                />
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="text-center py-20 text-gray-400">
-                                        <p>No pages found for this flyer.</p>
-                                        {!selectedSupermarket.flyer.url && <p className="text-xs mt-2 text-red-400">Error: Missing Flyer URL</p>}
-                                    </div>
-                                )}
-                            </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <FlyerViewer shop={selectedSupermarket} onClose={closeViewer} onOpenWebsite={onOpenWebsite} />
         </>
     );
 }
