@@ -8,6 +8,7 @@ import ShoppingList from '@/components/ShoppingList';
 import ShoppingPlan from '@/components/ShoppingPlan';
 import ShopLink from '@/components/ShopLink';
 import OnlinePriceTag from '@/components/OnlinePriceTag';
+import NameCorrections from '@/components/NameCorrections';
 import FlyerViewer from '@/components/FlyerViewer';
 import { fetchNearbyFlyers, searchProducts, searchShoppingList, planShoppingRoute, findShopWebsite, openExternal, isNativeApp } from '@/lib/dataSource';
 import { useBackButton } from '@/lib/useBackButton';
@@ -17,6 +18,12 @@ export default function Home() {
     const [location, setLocation] = useState(null);
     const [supermarkets, setSupermarkets] = useState([]);
     const [searchResults, setSearchResults] = useState([]);
+    // Product names the AI corrected in the last searches: { from, to }
+    const [searchCorrections, setSearchCorrections] = useState([]);
+    const [shoppingCorrections, setShoppingCorrections] = useState([]);
+    const latestSearch = useRef(0);
+    const searchPending = useRef(false);
+    const lastShoppingItems = useRef([]);
     const [shoppingResults, setShoppingResults] = useState([]);
     const [shoppingSummary, setShoppingSummary] = useState([]);
     // Chains whose website could not be read in the last search
@@ -252,9 +259,15 @@ export default function Home() {
         }
     };
 
-    const handleProductSearch = async (query) => {
+    const handleProductSearch = async (query, options) => {
+        // Searches can finish out of order while typing: only the last one counts
+        const search = ++latestSearch.current;
         if (!query || query.length < 2) {
             if (viewMode === 'products') setViewMode('flyers');
+            if (searchPending.current) {
+                searchPending.current = false;
+                setLoading(false);
+            }
             return;
         }
 
@@ -263,35 +276,45 @@ export default function Home() {
             return;
         }
 
+        searchPending.current = true;
         setLoading(true);
         try {
-            setSearchResults(await searchProducts(query, location.lat, location.lon));
+            const data = await searchProducts(query, location.lat, location.lon, options);
+            if (search !== latestSearch.current) return;
+            setSearchResults(data.results);
+            setSearchCorrections(data.corrections);
             setViewMode('products');
         } catch (error) {
             console.error("Failed to search products", error);
         } finally {
-            setLoading(false);
+            if (search === latestSearch.current) {
+                searchPending.current = false;
+                setLoading(false);
+            }
         }
     };
 
-    const handleShoppingSearch = async (items) => {
+    const handleShoppingSearch = async (items, options) => {
         if (!location) {
             alert("Please select a location first.");
             return;
         }
 
+        lastShoppingItems.current = items;
         setShoppingLoading(true);
         setViewMode('shopping');
         try {
-            const data = await searchShoppingList(items, location.lat, location.lon, supermarkets.map(sm => sm.name));
+            const data = await searchShoppingList(items, location.lat, location.lon, supermarkets.map(sm => sm.name), options);
             setShoppingResults(data.results || []);
             setShoppingSummary(data.summary || []);
             setUnavailableSites(data.unavailable || []);
+            setShoppingCorrections(data.corrections || []);
         } catch (error) {
             console.error("Failed to search shopping list", error);
             setShoppingResults([]);
             setShoppingSummary([]);
             setUnavailableSites([]);
+            setShoppingCorrections([]);
         } finally {
             setShoppingLoading(false);
         }
@@ -534,6 +557,11 @@ export default function Home() {
                                     </div>
                                 </div>
 
+                                <NameCorrections
+                                    corrections={searchCorrections}
+                                    onSearchExact={() => handleProductSearch(searchCorrections[0].from, { exact: true })}
+                                />
+
                                 {sortedResults.length === 0 ? (
                                     <p className="text-gray-500">No products found matching your search.</p>
                                 ) : (
@@ -594,6 +622,12 @@ export default function Home() {
                         ) : activeTab === 'shopping' ? (
                             /* Shopping list results */
                             <div>
+                                {!shoppingLoading && viewMode === 'shopping' && (
+                                    <NameCorrections
+                                        corrections={shoppingCorrections}
+                                        onSearchExact={() => handleShoppingSearch(lastShoppingItems.current, { exact: true })}
+                                    />
+                                )}
                                 {shoppingLoading ? (
                                     <div className="flex flex-col items-center justify-center py-20">
                                         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-violet-600 mb-4"></div>

@@ -13,6 +13,7 @@ Runs as a website or as a standalone Android app. Data comes from [PromoQui](htt
 - **Flyer viewer**: open any flyer and scroll through its pages.
 - **Product search**: current offers for a product near you, with price and discount.
 - **Shopping list**: search every item at once, in the flyers and in the everyday prices some shops publish online, and compare shops by estimated total, or compare items one by one.
+- **Name correction** (website only): a local LLM fixes misspelled product names and translates foreign ones before searching ("parmiggiano", "nutela", "milk"), and one click searches exactly what you typed.
 - **Best route**: a local LLM checks which offers really are the items on your list, then the app picks the cheapest one for each item and lists the shops to visit from nearest to farthest, with what to buy in each and how much skipping a stop would cost.
 
 ## Screenshots
@@ -35,9 +36,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-### Local LLM for the best route
+### Local LLM
 
-The **Best Route** view of the shopping list uses an LLM through an OpenAI-compatible API. By default it expects [Ollama](https://ollama.com) on this machine:
+Correcting product names and the **Best Route** view of the shopping list use an LLM through an OpenAI-compatible API. By default it expects [Ollama](https://ollama.com) on this machine:
 
 ```bash
 ollama pull qwen3:8b
@@ -53,7 +54,7 @@ To use another model or server (LM Studio, llama.cpp, a hosted API), set these i
 | `LLM_REASONING_EFFORT` | `none` | Turns off the slow "thinking" of reasoning models; leave empty for servers that reject the parameter |
 | `LLM_TIMEOUT_MS` | `120000` | Timeout of each request |
 
-Without a reachable model the route is still computed, but from every offer found, so it may include products that only contain an item (e.g. milk chocolate for "latte"). The Android app has no server to run the model, so it always works this way.
+Without a reachable model names are searched as typed, and the route is still computed, but from every offer found, so it may include products that only contain an item (e.g. milk chocolate for "latte"). The Android app has no server to run the model, so it always works this way.
 
 ## Android app
 
@@ -87,5 +88,7 @@ This writes a debug APK to `dist/FlyerFinder.apk`. Copy it to the phone and open
 The API routes are named `route.server.js` so that the Android build, a static export, leaves them out (see [`next.config.mjs`](next.config.mjs)).
 
 The code depends on how promoqui.it, aldi.it and spesaonline.conad.it are built, so it may need updating when those sites change.
+
+[`lib/nameCorrection.js`](lib/nameCorrection.js) corrects product names in both searches. The LLM only suggests a name: it is searched too, and used only if it finds more offers than what was typed. A name that some product already has, such as a brand, is replaced only by a respelling or a translation. A name that finds nothing gets a second suggestion.
 
 `/api/shopping-plan` (`planShoppingRoute` in `lib/dataSource.js`) builds the best route from the offers the shopping list search found. The LLM ([`lib/llm.js`](lib/llm.js)) only judges which offers match each item and writes the short advice; prices, totals and the order of the shops are computed in [`lib/shoppingPlan.js`](lib/shoppingPlan.js). Prices are per pack as printed in the flyers, so different pack sizes are not compared by unit price.
